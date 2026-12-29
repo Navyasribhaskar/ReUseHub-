@@ -1,0 +1,6 @@
+{
+  "name": "ReUseHub",
+  "description": "Community sustainability platform connecting donors of reusable goods and surplus food with recipients, verified NGOs, and delivery volunteers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
