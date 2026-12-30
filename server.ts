@@ -69,6 +69,31 @@ app.use((_req, res, next) => {
   next();
 });
 
+// Configurable CORS for separate static frontend deployments (e.g. Netlify)
+const allowedCorsOrigins = new Set(
+  [
+    ...(process.env.CORS_ORIGINS || '').split(','),
+    process.env.APP_URL || '',
+  ]
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+);
+
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && allowedCorsOrigins.has(origin.replace(/\/+$/, ''))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+  }
+  next();
+});
+
 // Lightweight in-memory sliding-window rate limiter
 const rateBuckets = new Map<string, number[]>();
 function rateLimit(maxHits: number, windowMs: number) {

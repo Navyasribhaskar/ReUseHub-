@@ -18,6 +18,62 @@ export class ApiError extends Error {
   }
 }
 
+function normalizeApiBaseUrl(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return '';
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
+
+export function getApiBaseUrl(): string {
+  return API_BASE_URL;
+}
+
+export function getApiUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE_URL ? `${API_BASE_URL}${normalizedPath}` : normalizedPath;
+}
+
+function looksLikeHtml(text: string): boolean {
+  const sample = text.trim().slice(0, 512).toLowerCase();
+  if (!sample) return false;
+  return (
+    sample.startsWith('<!doctype html') ||
+    sample.startsWith('<html') ||
+    sample.includes('<head>') ||
+    sample.includes('<body') ||
+    /<(meta|title|script|style|div|main|h1|h2|p)\b/.test(sample)
+  );
+}
+
+function getFriendlyErrorMessage(status: number, rawMessage?: string): string {
+  const cleaned = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+  if (cleaned && !looksLikeHtml(cleaned) && cleaned.length <= 320) {
+    return cleaned;
+  }
+  if (status === 404) {
+    return 'Unable to reach the ReUseHub data service (404). If this site is deployed on Netlify, please make sure the backend server is running and connected via VITE_API_BASE_URL or an /api/* proxy.';
+  }
+  if (status === 401) {
+    return 'Please sign in to continue.';
+  }
+  if (status === 403) {
+    return 'You do not have permission to perform this action.';
+  }
+  if (status === 429) {
+    return 'Too many requests. Please wait a moment and try again.';
+  }
+  if (status >= 502 && status <= 504) {
+    return 'The ReUseHub server is temporarily unavailable. Please try again in a moment.';
+  }
+  if (status >= 500) {
+    return 'The server encountered an error while processing your request. Please try again shortly.';
+  }
+  return `Unable to complete your request (HTTP ${status}). Please try again.`;
+}
+
 export async function apiRequest<T = any>(
   path: string,
   options: {
@@ -26,7 +82,8 @@ export async function apiRequest<T = any>(
     query?: Record<string, string | number | boolean | undefined | null>;
   } = {},
 ): Promise<T> {
-  const url = new URL(path, window.location.origin);
+  const resolvedBase = API_BASE_URL || window.location.origin;
+  const url = new URL(path, `${resolvedBase}/`);
   if (options.query) {
     for (const [key, val] of Object.entries(options.query)) {
       if (val !== undefined && val !== null && val !== '') {
@@ -35,7 +92,11 @@ export async function apiRequest<T = any>(
     }
   }
 
-  const headers: Record<string, string> = {};
+  const requestUrl = API_BASE_URL ? url.toString() : `${url.pathname}${url.search}`;
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+  };
   if (inMemoryToken) {
     headers['Authorization'] = `Bearer ${inMemoryToken}`;
   }
@@ -43,24 +104,48 @@ export async function apiRequest<T = any>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(url.pathname + url.search, {
-    method: options.method || (options.body !== undefined ? 'POST' : 'GET'),
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  let response: Response;
+  try {
+    response = await fetch(requestUrl, {
+      method: options.method || (options.body !== undefined ? 'POST' : 'GET'),
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(
+      'Unable to connect to the ReUseHub server. Please check your internet connection or verify that the backend API is running.',
+      0,
+    );
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  const isJson = contentType.includes('application/json') || contentType.includes('+json');
+
+  if (!isJson) {
+    const text = await response.text().catch(() => '');
+    if (!response.ok) {
+      throw new ApiError(
+        getFriendlyErrorMessage(response.status, looksLikeHtml(text) ? undefined : text),
+        response.status,
+      );
+    }
+    throw new ApiError(
+      'The ReUseHub API returned an unexpected web page instead of data. Please verify that your backend server is running and connected via VITE_API_BASE_URL or an /api/* proxy.',
+      response.status,
+    );
+  }
 
   let data: any = null;
-  const contentType = response.headers.get('content-type') || '';
-  if (contentType.includes('application/json')) {
+  try {
     data = await response.json();
-  } else {
-    const text = await response.text();
-    data = { error: text || 'Unexpected response format' };
+  } catch {
+    throw new ApiError(getFriendlyErrorMessage(response.status), response.status);
   }
 
   if (!response.ok) {
-    throw new ApiError(data?.error || `Request failed (${response.status})`, response.status);
+    throw new ApiError(getFriendlyErrorMessage(response.status, data?.error), response.status);
   }
+
   return data as T;
 }
 

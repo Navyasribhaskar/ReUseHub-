@@ -1,0 +1,4 @@
+# SPA routing fallback for Netlify (copied to dist/_redirects during npm run build)
+# Optional: proxy /api/* requests to a hosted Express backend instead of setting VITE_API_BASE_URL:
+# /api/*  https://your-reusehub-backend.example.com/api/:splat  200!
+/*  /index.html  200

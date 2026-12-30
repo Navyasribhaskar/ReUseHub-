@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getApiUrl } from './api.ts';
 
 export type RealtimeTopic =
   | 'connected'
@@ -23,16 +24,27 @@ export function useRealtimeEvents(
   useEffect(() => {
     if (typeof EventSource === 'undefined') return;
     const allowed = new Set(topicsKey.split(',').filter(Boolean));
-    const es = new EventSource('/api/events');
+    const es = new EventSource(getApiUrl('/api/events'));
+    let consecutiveErrors = 0;
 
-    es.onopen = () => setLive(true);
-    es.onerror = () => setLive(false);
+    es.onopen = () => {
+      consecutiveErrors = 0;
+      setLive(true);
+    };
+    es.onerror = () => {
+      setLive(false);
+      consecutiveErrors += 1;
+      if (consecutiveErrors >= 3) {
+        es.close();
+      }
+    };
 
     es.onmessage = (ev) => {
       try {
         const parsed = JSON.parse(ev.data) as { topic?: RealtimeTopic };
         if (!parsed.topic) return;
         if (parsed.topic === 'connected') {
+          consecutiveErrors = 0;
           setLive(true);
           return;
         }

@@ -119,9 +119,10 @@ export function FoodRescuePage({
           mine: tab === 'mine' ? 'true' : undefined,
         },
       });
-      setDonations(res.donations);
+      setDonations(Array.isArray(res?.donations) ? res.donations : []);
     } catch (err: any) {
-      setError(err.message || 'Unable to load food donations.');
+      setDonations([]);
+      setError(err?.message || 'Unable to load food donations. Please try again later.');
     } finally {
       setLoading(false);
     }
@@ -142,7 +143,8 @@ export function FoodRescuePage({
     }
     apiRequest<{ organizations: Organization[] }>('/api/organizations/mine')
       .then((res) => {
-        const approved = res.organizations.filter((o) => o.status === 'approved');
+        const list = Array.isArray(res?.organizations) ? res.organizations : [];
+        const approved = list.filter((o) => o.status === 'approved');
         setMyApprovedOrgs(approved);
         if (approved[0]) setReserveOrgId(approved[0].id);
       })

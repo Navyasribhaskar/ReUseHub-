@@ -97,9 +97,10 @@ export function MarketplacePage({
           mine: tab === 'mine' ? 'true' : undefined,
         },
       });
-      setListings(res.listings);
+      setListings(Array.isArray(res?.listings) ? res.listings : []);
     } catch (err: any) {
-      setError(err.message || 'Unable to load listings.');
+      setListings([]);
+      setError(err?.message || 'Unable to load listings. Please try again later.');
     } finally {
       setLoading(false);
     }
@@ -109,9 +110,10 @@ export function MarketplacePage({
     if (!user) return;
     try {
       const res = await apiRequest<{ requests: ItemRequest[] }>('/api/item-requests');
-      setRequests(res.requests);
+      setRequests(Array.isArray(res?.requests) ? res.requests : []);
     } catch (err: any) {
-      setError(err.message || 'Unable to load requests.');
+      setRequests([]);
+      setError(err?.message || 'Unable to load requests. Please try again later.');
     }
   }, [user]);
 

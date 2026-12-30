@@ -1,0 +1,32 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# IMPORTANT: Netlify hosts the static Vite build (dist/).
+# It does NOT run the persistent Express backend (server.ts + data/reusehub-db.json).
+# Connect your deployed backend server using EITHER option below:
+#
+# Option 1 (recommended): Set VITE_API_BASE_URL in Netlify Site Settings -> Environment variables
+#   e.g. VITE_API_BASE_URL = https://your-reusehub-backend.example.com
+#   and set CORS_ORIGINS on the backend to your Netlify site URL.
+#
+# Option 2: Proxy /api/* through Netlify by uncommenting the rule below and replacing the domain:
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://your-reusehub-backend.example.com/api/:splat"
+#   status = 200
+#   force = true
+
+# SPA client-side routing fallback for React routes
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
